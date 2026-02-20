@@ -4,54 +4,50 @@ import json
 import os
 from vosk import Model, KaldiRecognizer
 
-# ---------------- Configuration ----------------
+# Configuration
 MODEL_PATH = "vosk-model-small-hi-0.22"
-SAMPLE_RATE = 16000
-MIC_DEVICE = None  # Keep None for default device
+MIC_DEVICE = 1 
+SAMPLE_RATE = 16000 # Optimized for performance
+audio_queue = queue.Queue()
 
-# ---------------- Load Model ----------------
+# Initialize Vosk
 model = Model(MODEL_PATH)
 recognizer = KaldiRecognizer(model, SAMPLE_RATE)
 
-audio_queue = queue.Queue()
-
-# ---------------- Text to Speech ----------------
 def speak(text):
-    print("Assistant:", text)
+    # Uses espeak-ng for Hindi voice output
     os.system(f'espeak-ng -v hi "{text}"')
 
-# ---------------- Command Logic ----------------
 def process_command(text):
-    if "समय" in text:
-        speak("अभी समय बताने की सुविधा उपलब्ध नहीं है")
-    elif "नमस्ते" in text:
-        speak("नमस्ते, मैं आपकी मदद के लिए यहाँ हूँ")
+    # Essential text cleaning
+    text = text.lower().strip()
+    print(f"DEBUG: AI heard -> {text}")
+    
+    if "नमस्ते" in text:
+        speak("नमस्ते, मैं आपकी क्या सहायता कर सकता हूँ?")
+    elif "धन्यवाद" in text:
+        speak("आपका स्वागत है")
+    elif "समय" in text:
+        speak("अभी समय बताने का फंक्शन सेटअप नहीं है")
     elif "बंद" in text:
-        speak("धन्यवाद, अलविदा")
+        speak("अलविदा")
         exit()
     else:
-        speak("मैं समझ नहीं पाई")
+        print("Command not recognized in logic.")
 
-# ---------------- Audio Callback ----------------
 def callback(indata, frames, time, status):
+    if status:
+        print(status)
     audio_queue.put(bytes(indata))
 
-# ---------------- Main ----------------
-speak("हिंदी सहायक शुरू हो गया है")
-
-with sd.RawInputStream(
-        samplerate=SAMPLE_RATE,
-        blocksize=8000,
-        dtype='int16',
-        channels=1,
-        device=MIC_DEVICE,
-        callback=callback):
-
+# Main Execution
+print("Assistant started. Speak in Hindi...")
+with sd.RawInputStream(samplerate=SAMPLE_RATE, blocksize=24000, device=MIC_DEVICE, 
+                       dtype='int16', channels=1, callback=callback):
     while True:
         data = audio_queue.get()
         if recognizer.AcceptWaveform(data):
             result = json.loads(recognizer.Result())
             text = result.get("text", "")
             if text:
-                print("Command:", text)
                 process_command(text)
