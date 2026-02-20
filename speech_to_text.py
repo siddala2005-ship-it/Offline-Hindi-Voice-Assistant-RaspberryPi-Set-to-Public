@@ -1,25 +1,34 @@
 import sounddevice as sd
 import json
+import queue
 from vosk import Model, KaldiRecognizer
 
+# Configuration
 MODEL_PATH = "vosk-model-small-hi-0.22"
-SAMPLE_RATE = 16000
+MIC_DEVICE = 1  # Ensure this matches your hardware ID
+SAMPLE_RATE = 16000  # Lowered to 16kHz to stop overflow
 
+# Initialize model and queue
+print("Loading Hindi model...")
 model = Model(MODEL_PATH)
 recognizer = KaldiRecognizer(model, SAMPLE_RATE)
+audio_queue = queue.Queue()
 
-def callback(indata, frames, time, status):
-    if recognizer.AcceptWaveform(indata):
-        result = json.loads(recognizer.Result())
-        print("You said:", result.get("text", ""))
+def audio_callback(indata, frames, time, status):
+    if status:
+        print(status)
+    audio_queue.put(bytes(indata))
 
-with sd.RawInputStream(
-        samplerate=SAMPLE_RATE,
-        blocksize=8000,
-        dtype='int16',
-        channels=1,
-        callback=callback):
+print("Model loaded successfully.")
 
-    print("Speak in Hindi...")
+# Main loop
+with sd.RawInputStream(samplerate=SAMPLE_RATE, blocksize=16000, device=MIC_DEVICE, 
+                       dtype='int16', channels=1, callback=audio_callback):
+    print("Speak in Hindi... (press CTRL+C to stop)")
     while True:
-        pass
+        data = audio_queue.get()
+        if recognizer.AcceptWaveform(data):
+            result = json.loads(recognizer.Result())
+            text = result.get("text", "")
+            if text:
+                print(f"You said: {text}")
